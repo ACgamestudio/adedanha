@@ -92,7 +92,17 @@ h2{font-family:var(--disp);font-size:clamp(19px,5vw,26px);letter-spacing:-.5px}
 .pl{display:flex;gap:11px;align-items:center;padding:10px 12px;border-radius:12px;
   background:#191512;border:1px solid var(--line)}
 .pl .av{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-size:21px;
-  background:var(--card2);border:1px solid var(--line2);flex:0 0 auto}
+  background:var(--card2);border:1px solid var(--line2);flex:0 0 auto;overflow:hidden;
+  background-size:cover;background-position:center}
+.pl .av.pic{border-color:var(--gold)}
+.pod .av.pic{width:56px;height:56px;border-radius:15px;margin:0 auto;background-size:cover;
+  background-position:center;border:2px solid var(--gold)}
+.rv .av{width:34px;height:34px;border-radius:10px;margin:0 auto 2px;background-size:cover;
+  background-position:center;border:1px solid var(--line2)}
+#avBtn.pic{background-size:cover;background-position:center;width:46px;height:46px;
+  border-radius:12px;padding:0;border-color:var(--gold)}
+.avrow{display:flex;gap:8px;align-items:center}
+.avhint{font-size:11px;color:var(--dim);line-height:1.35}
 .pl .nm{font-weight:700;font-size:14.5px}
 .pl .tg{font-size:10.5px;letter-spacing:1.5px;text-transform:uppercase;color:var(--dim)}
 .pl.me{border-color:var(--gold)}
@@ -235,11 +245,17 @@ h2{font-family:var(--disp);font-size:clamp(19px,5vw,26px);letter-spacing:-.5px}
 .vid-ctl{position:absolute;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:8px;z-index:3}
 .vid-ctl button{padding:10px 17px;border-radius:999px;background:rgba(20,16,14,.72);
   border:1px solid var(--line2);font-size:13px;font-weight:700;color:var(--ink)}
-.end-gate{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;
-  align-items:center;justify-content:flex-end;padding:0 24px 12vh;
-  background:linear-gradient(0deg,rgba(8,6,5,.92) 4%,rgba(8,6,5,.35) 34%,transparent 62%);
-  animation:fadeUp .5s}
+.end-gate{position:absolute;inset:0;z-index:4;pointer-events:none;animation:fadeUp .45s}
 @keyframes fadeUp{from{opacity:0}}
+#hotJogar{position:absolute;pointer-events:auto;background:transparent;border:2px solid transparent;
+  cursor:pointer;animation:hot 1.9s ease-in-out infinite}
+@keyframes hot{50%{border-color:rgba(255,255,255,.75);
+  box-shadow:0 0 34px rgba(255,255,255,.5),inset 0 0 26px rgba(255,255,255,.18)}}
+#hotJogar:active{transform:scale(.97)}
+.hot-fb{position:absolute;left:0;right:0;bottom:calc(9vh + env(safe-area-inset-bottom));
+  text-align:center;pointer-events:none}
+.hot-fb button{pointer-events:auto;padding:12px 26px;border-radius:999px;font-size:13px;font-weight:700;
+  letter-spacing:2px;background:rgba(20,16,14,.78);border:1px solid var(--line2);color:var(--ink)}
 @media (prefers-reduced-motion:reduce){.startbtn{animation:none}}
 @media(min-width:620px){.hands{grid-template-columns:repeat(6,1fr)}}
 </style>
@@ -259,6 +275,8 @@ h2{font-family:var(--disp);font-size:clamp(19px,5vw,26px);letter-spacing:-.5px}
     <div class="card stack">
       <div class="row">
         <button class="pill" id="avBtn" style="font-size:24px;padding:8px 13px">🐯</button>
+        <button class="pill" id="picBtn" title="Usar uma foto">📷</button>
+        <input type="file" id="picInp" accept="image/*" class="hide">
         <input class="inp grow" id="nameInp" placeholder="Seu nome" maxlength="14" autocomplete="off">
       </div>
       <div class="tabs" id="modeTabs">
@@ -266,6 +284,8 @@ h2{font-family:var(--disp);font-size:clamp(19px,5vw,26px);letter-spacing:-.5px}
         <div class="tab" data-mode="create">Criar sala</div>
         <div class="tab" data-mode="join">Entrar</div>
       </div>
+
+      <div class="avhint">Toque no bichinho para trocar ou no 📷 para usar uma foto sua. A foto vale para a sala inteira.</div>
 
       <div id="paneBot" class="stack">
         <div class="note">Joga agora, sem servidor. Três bots respondem e validam junto com você — bom pra testar o ritmo do jogo.</div>
@@ -286,7 +306,10 @@ h2{font-family:var(--disp);font-size:clamp(19px,5vw,26px);letter-spacing:-.5px}
       </div>
     </div>
 
-    <button class="btn ghost block sm" id="howBtn">Como se joga</button>
+    <div class="row" style="gap:8px">
+      <button class="btn ghost sm grow" id="howBtn">Como se joga</button>
+      <button class="btn ghost sm grow" id="srvBtn">Servidor</button>
+    </div>
   </div>
 </section>
 
@@ -423,7 +446,8 @@ h2{font-family:var(--disp);font-size:clamp(19px,5vw,26px);letter-spacing:-.5px}
     <button id="skipBtn">Pular &#9656;</button>
   </div>
   <div class="end-gate hide" id="endGate">
-    <button class="startbtn" id="enterBtn">INICIAR</button>
+    <button id="hotJogar" aria-label="Jogar"></button>
+    <div class="hot-fb hide" id="hotFb"><button id="enterBtn">ENTRAR &#9656;</button></div>
   </div>
 </div>
 
@@ -434,7 +458,7 @@ h2{font-family:var(--disp);font-size:clamp(19px,5vw,26px);letter-spacing:-.5px}
 /* =====================================================================
    CONFIG — troque pela URL do seu Web App do Apps Script (/exec)
    ===================================================================== */
-const API = 'https://script.google.com/macros/s/AKfycbxVXTha-uarIrZLX2bCxY4Em2t6EbOR1oDEManJzSDeCsGChX038DWN2oaFy0yYBcI/exec';   // ex: 'https://script.google.com/macros/s/AKfy.../exec'
+let API = localStorage.getItem('ade_api') || '';   // cole a URL /exec aqui ou pelo botao Servidor
 
 /* ===================== BASE ===================== */
 const $=id=>document.getElementById(id);
@@ -577,6 +601,8 @@ function LocalNet(action,d){
   switch(action){
     case 'create': LS=newState(d.cfg,d.player); ROOM='BOTS'; break;
     case 'join': if(!LS.players.some(p=>p.id===d.player.id)) LS.players.push(d.player); break;
+    case 'avatar': { const p=LS.players.find(x=>x.id===d.pid||x.id===ME.id);
+      if(p){ p.pic=true; p.picData=d.pic; PICS[p.id]=d.pic; } break; }
     case 'cfg': Object.assign(LS.cfg,d.cfg); break;
     case 'start': startRound(LS); scheduleBotFingers(); break;
     case 'fingers':
@@ -670,6 +696,74 @@ function botVotes(){
 }
 
 
+
+/* ===================== AVATAR ===================== */
+let PICS={};
+function avHTML(p,cls){
+  const src=PICS[p.id];
+  if(src) return `<div class="av pic ${cls||''}" style="background-image:url(${src})"></div>`;
+  return `<div class="av ${cls||''}">${p.emoji||'🐯'}</div>`;
+}
+function shrink(file,side,q){
+  return new Promise((ok,err)=>{
+    const fr=new FileReader();
+    fr.onerror=()=>err(new Error('não consegui ler o arquivo'));
+    fr.onload=()=>{
+      const img=new Image();
+      img.onerror=()=>err(new Error('arquivo não é uma imagem válida'));
+      img.onload=()=>{
+        const m=Math.min(img.width,img.height);
+        const sx=(img.width-m)/2, sy=(img.height-m)/2;
+        const c=document.createElement('canvas'); c.width=c.height=side;
+        const x=c.getContext('2d');
+        x.imageSmoothingQuality='high';
+        x.drawImage(img,sx,sy,m,m,0,0,side,side);
+        ok(c.toDataURL('image/jpeg',q));
+      };
+      img.src=fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+async function pickPhoto(file){
+  if(!file) return;
+  if(!/^image\//.test(file.type)) return toast('Escolha um arquivo de imagem');
+  let data=null;
+  for(const [side,q] of [[128,.74],[112,.66],[96,.58],[80,.5]]){
+    data=await shrink(file,side,q);
+    if(data.length<=26000) break;
+  }
+  if(data.length>26000) return toast('Imagem pesada demais, tente outra');
+  ME.pic=data; PICS[ME.id]=data;
+  localStorage.setItem('ade_pic',data);
+  const b=$('avBtn'); b.classList.add('pic'); b.textContent=''; b.style.backgroundImage=`url(${data})`;
+  sfx('good'); toast('Foto pronta');
+  if(S&&S.players&&S.players.some(x=>x.id===ME.id)){
+    try{ await Net.call('avatar',{pic:data}); render(); }catch(e){}
+  }
+}
+function clearPhoto(){
+  ME.pic=null; delete PICS[ME.id]; localStorage.removeItem('ade_pic');
+  const b=$('avBtn'); b.classList.remove('pic'); b.style.backgroundImage=''; b.textContent=ME.emoji;
+}
+async function syncPics(){
+  if(!S||!S.players) return false;
+  const need=S.players.filter(p=>p.pic&&!PICS[p.id]).map(p=>p.id);
+  if(!need.length) return false;
+  if(MODE!=='online'){
+    need.forEach(id=>{ const p=(LS.players||[]).find(x=>x.id===id); if(p&&p.picData) PICS[id]=p.picData; });
+    return true;
+  }
+  try{
+    const r=await fetch(API,{method:'POST',redirect:'follow',
+      headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({action:'avatars',room:ROOM,pid:ME.id,data:{ids:need}})});
+    const j=await r.json();
+    if(j.pics){ Object.assign(PICS,j.pics); return true; }
+  }catch(e){}
+  return false;
+}
+
 /* ===================== PORTAO E ABERTURA ===================== */
 const OPENING=[
   ['assets/produtora1.mp4','assets/Produtora1.mp4','assets/produtora.mp4'],
@@ -677,7 +771,7 @@ const OPENING=[
    'assets/Adedanha_Abertura.mp4','assets/abertura.mp4']
 ];
 const vid=$('openVid');
-let clipIx=0, candIx=0, wd=null, playedLast=false;
+let clipIx=0, candIx=0, wd=null, playedLast=false, opDone=false;
 
 async function goFullscreen(){
   const el=document.documentElement;
@@ -696,6 +790,7 @@ $('gateBtn').onclick=()=>{
   playClip();
 };
 function playClip(){
+  if(opDone) return;
   clearTimeout(wd);
   const list=OPENING[clipIx];
   if(!list) return freezeEnd();
@@ -704,9 +799,9 @@ function playClip(){
   vid.src=src; vid.load(); vid.muted=false; vid.volume=1;
   const pr=vid.play();
   if(pr&&pr.catch) pr.catch(()=>{ vid.muted=true; vid.play().catch(nextCand); });
-  wd=setTimeout(()=>{ if(vid.readyState<2) nextCand(); },3500);
+  wd=setTimeout(()=>{ if(vid.readyState<2) nextCand(); },1400);
 }
-function nextCand(){ clearTimeout(wd); candIx++; playClip(); }
+function nextCand(){ if(opDone) return; clearTimeout(wd); candIx++; playClip(); }
 vid.addEventListener('error',nextCand);
 vid.addEventListener('playing',()=>{
   clearTimeout(wd);
@@ -716,7 +811,26 @@ vid.addEventListener('ended',()=>{
   clipIx++; candIx=0;
   if(clipIx>=OPENING.length) freezeEnd(); else playClip();
 });
+/* area do botao JOGAR desenhado no ultimo quadro, em fracao do video */
+const HOT={x0:0.239,y0:0.642,x1:0.752,y1:0.745};
+function videoRect(){
+  const r=vid.getBoundingClientRect();
+  const vw=vid.videoWidth||1080, vh=vid.videoHeight||1806;
+  const k=Math.min(r.width/vw, r.height/vh);
+  const w=vw*k, h=vh*k;
+  return {x:r.left+(r.width-w)/2, y:r.top+(r.height-h)/2, w, h};
+}
+function placeHot(){
+  const R=videoRect(), b=$('hotJogar');
+  const w=(HOT.x1-HOT.x0)*R.w, h=(HOT.y1-HOT.y0)*R.h;
+  b.style.left=(R.x+HOT.x0*R.w)+'px';
+  b.style.top=(R.y+HOT.y0*R.h)+'px';
+  b.style.width=w+'px'; b.style.height=h+'px';
+  b.style.borderRadius=(h/2)+'px';
+}
+let hotRz=null;
 function freezeEnd(){
+  if(opDone) return;
   clearTimeout(wd);
   if(!playedLast) return enterGame();
   try{
@@ -724,14 +838,25 @@ function freezeEnd(){
     if(isFinite(vid.duration)) vid.currentTime=Math.max(0,vid.duration-0.04);
   }catch(e){}
   $('endGate').classList.remove('hide');
+  placeHot();
+  clearTimeout(hotRz);
+  addEventListener('resize',placeHot);
+  setTimeout(()=>{ if(!opDone) $('hotFb').classList.remove('hide'); },6000);
   sfx('good');
 }
 function enterGame(){
-  clearTimeout(wd);
+  if(opDone) return;
+  opDone=true; clearTimeout(wd);
+  removeEventListener('resize',placeHot);
   try{ vid.pause(); vid.removeAttribute('src'); vid.load(); }catch(e){}
   $('opening').classList.remove('on');
+  setTimeout(()=>{ var n=$('nameInp'); if(n && !n.value) n.focus(); },260);
 }
+$('opening').addEventListener('click',e=>{
+  if(e.target.id==='openVid' && $('endGate').classList.contains('hide')) enterGame();
+});
 $('enterBtn').onclick=()=>{ sfx('go'); enterGame(); };
+$('hotJogar').onclick=()=>{ sfx('go'); enterGame(); };
 $('skipBtn').onclick=()=>{ sfx('pick'); enterGame(); };
 $('muteBtn').onclick=()=>{
   vid.muted=!vid.muted;
@@ -741,8 +866,20 @@ $('muteBtn').onclick=()=>{
 
 /* ===================== HOME ===================== */
 let nBots=3;
-$('avBtn').onclick=()=>{ ME.emoji=AV[(AV.indexOf(ME.emoji)+1)%AV.length]; $('avBtn').textContent=ME.emoji; sfx('pick'); };
+$('avBtn').onclick=()=>{ ME.emoji=AV[(AV.indexOf(ME.emoji)+1)%AV.length]; $('avBtn').textContent=ME.emoji;
+$('picBtn').onclick=()=>{ if(ME.pic){ clearPhoto(); toast('Voltou pro bichinho'); } else $('picInp').click(); };
+$('picInp').onchange=e=>{ pickPhoto(e.target.files[0]); e.target.value=''; };
+(function(){ const saved=localStorage.getItem('ade_pic');
+  if(saved){ ME.pic=saved; PICS[ME.id]=saved;
+    const b=$('avBtn'); b.classList.add('pic'); b.textContent=''; b.style.backgroundImage=`url(${saved})`; }
+})(); sfx('pick'); };
 $('avBtn').textContent=ME.emoji;
+$('picBtn').onclick=()=>{ if(ME.pic){ clearPhoto(); toast('Voltou pro bichinho'); } else $('picInp').click(); };
+$('picInp').onchange=e=>{ pickPhoto(e.target.files[0]); e.target.value=''; };
+(function(){ const saved=localStorage.getItem('ade_pic');
+  if(saved){ ME.pic=saved; PICS[ME.id]=saved;
+    const b=$('avBtn'); b.classList.add('pic'); b.textContent=''; b.style.backgroundImage=`url(${saved})`; }
+})();
 $('nameInp').value=localStorage.getItem('ade_name')||'';
 $('nameInp').oninput=e=>localStorage.setItem('ade_name',e.target.value);
 
@@ -766,6 +903,11 @@ function renderBotCount(){
 }
 renderBotCount();
 
+function mePlayer(){
+  const p={id:ME.id,name:ME.name,emoji:ME.emoji,score:0};
+  if(ME.pic){ p.pic=true; p.picData=ME.pic; }
+  return p;
+}
 function myName(){
   const n=$('nameInp').value.trim();
   if(!n){ toast('Escreve teu nome primeiro'); $('nameInp').focus(); return null; }
@@ -776,7 +918,7 @@ const defCfg=()=>({cats:[...DEF_CATS],secs:300,rounds:5,hard:false,solo:false,ch
 $('goBot').onclick=async()=>{
   if(!myName()) return;
   MODE='bot'; sfx('go');
-  S=LocalNet('create',{cfg:defCfg(),player:{...ME,score:0}});
+  S=LocalNet('create',{cfg:defCfg(),player:mePlayer()});
   for(let i=0;i<nBots;i++){
     const [nm,em]=BOT_NAMES[i];
     LocalNet('join',{player:{id:'bot'+i,name:nm,emoji:em,score:0,bot:true}});
@@ -791,11 +933,16 @@ $('goCreate').onclick=async()=>{
   try{
     const r=await fetch(API,{method:'POST',redirect:'follow',
       headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body:JSON.stringify({action:'create',pid:ME.id,data:{cfg:defCfg(),player:{...ME,score:0}}})});
+      body:JSON.stringify({action:'create',pid:ME.id,data:{cfg:defCfg(),player:mePlayer()}})});
     const j=await r.json();
     if(j.error) throw new Error(j.error);
-    ROOM=j.room; S=j.state; render(); startLoop();
-  }catch(e){ toast('Falha ao criar sala: '+e.message,3500); }
+    ROOM=j.room; S=j.state;
+    if(ME.pic){ try{ S=await Net.call('avatar',{pic:ME.pic}); }catch(e){} }
+    render(); startLoop();
+  }catch(e){ toast('Falha ao criar sala: '+e.message,4200);
+    openSheet('<h2>Não deu para criar a sala</h2><div class="note">'+esc(e.message)+
+      '<br><br>Abra <b>Servidor</b> na tela inicial e use <b>Testar conexão</b> — ele diz exatamente o que está errado.</div>'+
+      '<button class="btn block" style="margin-top:16px" onclick="document.getElementById(\'sheet\').classList.remove(\'on\')">Fechar</button>'); }
 };
 $('goJoin').onclick=async()=>{
   if(!myName()) return;
@@ -803,8 +950,13 @@ $('goJoin').onclick=async()=>{
   if(code.length<4) return toast('Código tem 4 letras');
   if(!API) return openSheet(setupHelp());
   MODE='online'; ROOM=code; sfx('go');
-  try{ S=await Net.call('join',{player:{...ME,score:0}}); render(); startLoop(); }
-  catch(e){ toast('Não entrou: '+e.message,3500); }
+  try{ S=await Net.call('join',{player:mePlayer()});
+    if(ME.pic) await Net.call('avatar',{pic:ME.pic});
+    render(); startLoop(); }
+  catch(e){ toast('Não entrou: '+e.message,4200);
+    openSheet('<h2>Não entrou na sala</h2><div class="note">'+esc(e.message)+
+      '<br><br>Confira o código com quem criou e teste o servidor no botão <b>Servidor</b>.</div>'+
+      '<button class="btn block" style="margin-top:16px" onclick="document.getElementById(\'sheet\').classList.remove(\'on\')">Fechar</button>'); }
 };
 $('leaveBtn').onclick=()=>{
   stopLoop(); clearBots(); S=null; ROOM=null; LS=null; show('scrHome');
@@ -828,8 +980,13 @@ const isHost=()=>S&&S.host===ME.id;
 const me=()=>S.players.find(p=>p.id===ME.id);
 
 /* ===================== RENDER ===================== */
+let picBusy=false;
 function render(){
   if(!S) return;
+  if(!picBusy&&S.players&&S.players.some(p=>p.pic&&!PICS[p.id])){
+    picBusy=true;
+    syncPics().then(got=>{ picBusy=false; if(got) render(); });
+  }
   const ph=S.phase;
   if(ph!==lastPhase){ onPhaseEnter(ph); lastPhase=ph; }
   if(ph==='lobby') renderLobby();
@@ -857,7 +1014,7 @@ function renderLobby(){
   S.players.forEach(p=>{
     const d=document.createElement('div');
     d.className='pl'+(p.id===ME.id?' me':'');
-    d.innerHTML=`<div class="av">${p.emoji}</div>
+    d.innerHTML=`${avHTML(p)}
       <div class="grow"><div class="nm">${esc(p.name)}${p.id===ME.id?' · você':''}</div>
       <div class="tg">${p.id===S.host?'Anfitrião':(p.bot?'Bot':'Jogador')}</div></div>
       <div class="dot"></div>`;
@@ -944,7 +1101,7 @@ function renderFingers(){
   S.players.forEach(p=>{
     const inx=S.round.fingers[p.id]!=null;
     const d=document.createElement('div'); d.className='pl';
-    d.innerHTML=`<div class="av">${p.emoji}</div>
+    d.innerHTML=`${avHTML(p)}
       <div class="grow"><div class="nm">${esc(p.name)}</div>
       <div class="tg">${inx?'jogou':'pensando…'}</div></div>
       <div class="dot ${inx?'':'wait'}"></div>`;
@@ -978,7 +1135,8 @@ async function runWalk(){
     const n=S.round.fingers[p.id]||0;
     const d=document.createElement('div'); d.className='rv';
     d.style.animationDelay=(i*.11)+'s';
-    d.innerHTML=`<div class="e">${HANDS[n]}</div><div class="n">${esc(p.name)}</div><div class="f">${n}</div>`;
+    d.innerHTML=`${PICS[p.id]?`<div class="av" style="background-image:url(${PICS[p.id]})"></div>`:''}
+      <div class="e">${HANDS[n]}</div><div class="n">${esc(p.name)}</div><div class="f">${n}</div>`;
     rv.appendChild(d);
     setTimeout(()=>sfx('pick'),i*110);
   });
@@ -1142,7 +1300,8 @@ function renderScore(){
     const p=rank[i]; if(!p) return;
     const d=document.createElement('div');
     d.className='pod p'+(i+1);
-    d.innerHTML=`<div class="av">${p.emoji}</div>
+    d.innerHTML=`${PICS[p.id]?`<div class="av pic" style="background-image:url(${PICS[p.id]})"></div>`
+      :`<div class="av">${p.emoji}</div>`}
       <div class="bar2">${p.score||0}</div><div class="nm">${esc(p.name)}</div>`;
     pod.appendChild(d);
   });
@@ -1152,7 +1311,7 @@ function renderScore(){
     const gain=(res[p.id]||{}).total||0;
     const d=document.createElement('div');
     d.className='pl'+(p.id===ME.id?' me':'');
-    d.innerHTML=`<div class="av">${p.emoji}</div>
+    d.innerHTML=`${avHTML(p)}
       <div class="grow"><div class="nm">${i+1}º · ${esc(p.name)}</div>
       <div class="tg">${gain>0?'+'+gain+' nesta rodada':'sem pontos'}</div></div>
       <div class="sc">${p.score||0}</div>`;
@@ -1207,6 +1366,62 @@ $('howBtn').onclick=()=>openSheet(`
     • <b>15</b> pontos — se ligar o bônus solo: você foi o único a responder a categoria
   </div>
   <button class="btn ghost block sm" style="margin-top:18px" onclick="document.getElementById('sheet').classList.remove('on')">Fechar</button>`);
+
+
+$('srvBtn').onclick=()=>openSheet(`
+  <h2 style="margin-bottom:10px">Servidor das salas</h2>
+  <div class="note" style="margin-bottom:14px">
+    Cole aqui a URL do seu App da Web do Apps Script — a que termina em <b>/exec</b>.
+    Fica salva neste aparelho. Sem ela, só funciona o modo contra bots.<br><br>
+    <b>Não precisa de planilha.</b> O Code.gs guarda as salas na memória do próprio Apps Script.
+  </div>
+  <input class="inp" id="apiInp" placeholder="https://script.google.com/macros/s/.../exec"
+    style="font-size:13px" value="${API.replace(/"/g,'&quot;')}">
+  <div class="row" style="margin-top:12px;gap:8px">
+    <button class="btn mint grow" id="apiTest">TESTAR CONEXÃO</button>
+    <button class="btn ghost" id="apiClear">Limpar</button>
+  </div>
+  <div class="note" id="apiOut" style="margin-top:14px"></div>`);
+
+document.addEventListener('click',async e=>{
+  if(e.target.id==='apiClear'){
+    localStorage.removeItem('ade_api'); API=''; $('apiInp').value='';
+    $('apiOut').innerHTML='URL apagada. Modo online desligado.'; return;
+  }
+  if(e.target.id!=='apiTest') return;
+  const url=$('apiInp').value.trim();
+  const out=$('apiOut');
+  if(!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(url)){
+    out.innerHTML='<b style="color:var(--coral)">URL fora do padrão.</b> Precisa começar com '+
+      'https://script.google.com/macros/s/ e terminar em /exec. Se termina em /dev, você copiou '+
+      'o link de teste — use Implantar &rsaquo; Gerenciar implantações e pegue a URL da implantação.';
+    return;
+  }
+  out.textContent='Testando…';
+  try{
+    const r=await fetch(url,{method:'POST',redirect:'follow',
+      headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({action:'ping',pid:ME.id,data:{}})});
+    const txt=await r.text();
+    let j=null; try{ j=JSON.parse(txt); }catch(_){}
+    if(j&&j.ok){
+      API=url; localStorage.setItem('ade_api',url);
+      out.innerHTML='<b style="color:var(--mint)">Conectado.</b> Servidor v'+(j.version||'?')+
+        ' respondendo. Já pode criar sala.';
+      sfx('good');
+    } else if(txt.indexOf('<')===0){
+      out.innerHTML='<b style="color:var(--coral)">O servidor devolveu uma página de login.</b> '+
+        'Na implantação, marque <b>Quem tem acesso: Qualquer pessoa</b> — não "qualquer pessoa com conta Google".';
+    } else {
+      out.innerHTML='<b style="color:var(--coral)">Resposta inesperada.</b> Ou o Code.gs está desatualizado '+
+        '(falta a ação ping), ou você publicou uma versão antiga. Reimplante com <b>Nova versão</b>.';
+    }
+  }catch(err){
+    out.innerHTML='<b style="color:var(--coral)">Não alcançou o servidor.</b> '+
+      'Causas comuns: implantação não publicada, URL errada, ou você abriu o jogo por '+
+      '<b>file://</b> em vez de um servidor. Detalhe: '+String(err.message);
+  }
+});
 
 function setupHelp(){ return `
   <h2 style="margin-bottom:12px">Falta ligar o servidor</h2>
