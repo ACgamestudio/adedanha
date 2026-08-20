@@ -8,6 +8,7 @@
  * Estado fica em CacheService (expira em 6h). Sem planilha, sem setup.
  */
 
+var VERSION = '1.2';
 var TTL = 21600;
 var ALPHA = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 var HARD = ['K','W','X','Y','Z','Q'];
@@ -32,11 +33,28 @@ function doGet() {
 function handle(req) {
   var action = req.action, room = req.room, pid = req.pid, d = req.data || {};
 
+  if (action === 'avatars') {
+    var ids = (d.ids || []).slice(0, 12), pics = {};
+    var ch = CacheService.getScriptCache();
+    for (var i = 0; i < ids.length; i++) {
+      var v = ch.get('av_' + room + '_' + ids[i]);
+      if (v) pics[ids[i]] = v;
+    }
+    return { pics: pics };
+  }
+
+  if (action === 'ping') {
+    return { ok: true, version: VERSION, rooms: 'ok' };
+  }
+
   if (action === 'create') {
     var code = newCode();
+    var hp = d.player;
+    if (hp.picData) { savePic(code, hp.id, hp.picData); hp.pic = true; }
+    delete hp.picData;
     var st = {
-      v: 1, phase: 'lobby', room: code, host: d.player.id,
-      cfg: d.cfg, players: [d.player], round: null, used: [], hist: [],
+      v: 1, phase: 'lobby', room: code, host: hp.id,
+      cfg: d.cfg, players: [hp], round: null, used: [], hist: [],
       touched: Date.now()
     };
     save(code, st);
@@ -59,7 +77,18 @@ function handle(req) {
       case 'join':
         if (st.phase !== 'lobby') throw new Error('a partida já começou');
         if (st.players.length >= 8) throw new Error('sala cheia');
-        if (!byId(st, d.player.id)) st.players.push(d.player);
+        if (!byId(st, d.player.id)) {
+          var np = d.player;
+          if (np.picData) { savePic(room, np.id, np.picData); np.pic = true; }
+          delete np.picData;
+          st.players.push(np);
+        }
+        break;
+
+      case 'avatar':
+        savePic(room, pid, d.pic);
+        var mp = byId(st, pid);
+        if (mp) mp.pic = true;
         break;
 
       case 'cfg':
@@ -252,6 +281,14 @@ function newCode() {
     if (!load(c)) return c;
   }
   return 'X' + Date.now().toString(36).slice(-3).toUpperCase();
+}
+
+function savePic(room, pid, pic) {
+  pic = String(pic || '');
+  if (!pic) return;
+  if (pic.indexOf('data:image/') !== 0) throw new Error('formato de foto inválido');
+  if (pic.length > 90000) throw new Error('foto grande demais');
+  CacheService.getScriptCache().put('av_' + room + '_' + pid, pic, TTL);
 }
 
 function save(room, st) {
