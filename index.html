@@ -263,12 +263,19 @@ h2{font-family:var(--disp);font-size:clamp(19px,5vw,26px);letter-spacing:-.5px}
 .veil-note{margin-top:20px;font-size:12.5px;letter-spacing:2px;text-transform:uppercase;color:var(--dim)}
 .veil-note b{color:var(--gold);font-weight:700}
 
+.vid-diag{position:absolute;left:12px;right:12px;bottom:6px;z-index:5;text-align:center;
+  font-size:11px;color:#c9bdf0;background:rgba(8,4,26,.8);padding:6px 10px;border-radius:8px;
+  word-break:break-all}
 .vid-load{position:absolute;left:50%;bottom:14%;transform:translateX(-50%);z-index:5;
   display:flex;gap:10px;align-items:center;padding:11px 20px;border-radius:999px;
   background:rgba(10,5,32,.82);border:1px solid var(--line2);font-size:13px;font-weight:600}
 .vid-load i{width:15px;height:15px;border-radius:50%;border:2px solid rgba(255,255,255,.25);
   border-top-color:var(--sky);animation:spin .8s linear infinite;display:block}
 @keyframes spin{to{transform:rotate(360deg)}}
+.sound-btn{position:absolute;left:50%;top:12%;transform:translateX(-50%);z-index:6;
+  padding:13px 24px;border-radius:999px;font-weight:800;font-size:13px;letter-spacing:2px;
+  background:linear-gradient(160deg,#7dffc8,var(--mint));color:#01301f;
+  box-shadow:0 5px 0 #00a86e,0 0 30px rgba(62,242,160,.55);animation:beat 2s infinite}
 .tap-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6;
   padding:18px 34px;border-radius:999px;font-family:var(--disp);font-size:16px;letter-spacing:3px;
   background:linear-gradient(160deg,#fff08a,var(--gold));color:#2b2100;
@@ -341,10 +348,8 @@ h2{font-family:var(--disp);font-size:clamp(19px,5vw,26px);letter-spacing:-.5px}
       </div>
     </div>
 
-    <div class="row" style="gap:8px">
-      <button class="btn ghost sm grow" id="howBtn">Como se joga</button>
-      <button class="btn ghost sm grow" id="srvBtn">Servidor</button>
-    </div>
+    <button class="btn ghost block sm" id="howBtn">Como se joga</button>
+    <button id="srvBtn" class="hide" aria-hidden="true"></button>
   </div>
 </section>
 
@@ -469,7 +474,6 @@ h2{font-family:var(--disp);font-size:clamp(19px,5vw,26px);letter-spacing:-.5px}
     <h1 class="logo">ADEDANHA</h1>
     <div class="sub">Dedos &middot; Letra &middot; Stop</div>
     <button class="startbtn" id="gateBtn">INICIAR</button>
-    <p class="veil-note">Abre em <b>tela cheia</b> com <b>som ligado</b>. Use fones.</p>
   </div>
 </div>
 
@@ -481,7 +485,9 @@ h2{font-family:var(--disp);font-size:clamp(19px,5vw,26px);letter-spacing:-.5px}
     <button id="skipBtn">Pular &#9656;</button>
   </div>
   <div class="vid-load hide" id="vidLoad"><i></i><span>Carregando abertura…</span></div>
+  <div class="vid-diag hide" id="vidDiag"></div>
   <button class="tap-play hide" id="tapPlay">▶ TOCAR ABERTURA</button>
+  <button class="sound-btn hide" id="soundBtn">🔇 TOCAR NO SOM</button>
   <div class="end-gate hide" id="endGate">
     <button id="hotJogar" aria-label="Jogar"></button>
     <div class="hot-fb hide" id="hotFb"><button id="enterBtn">ENTRAR &#9656;</button></div>
@@ -688,14 +694,25 @@ function botAnswer(cat,L){
   return arr[rnd(0,arr.length-1)];
 }
 function clearBots(){ botTimers.forEach(clearTimeout); botTimers=[]; }
+/* os bots alteram LS; sem recopiar para S a tela nunca via a jogada deles */
+function botSync(){ S=LocalNet('state',{}); render(); }
 function scheduleBotFingers(){
   clearBots();
+  botTimers.push(setTimeout(()=>{
+    if(!LS.round||LS.round.phase!=='fingers') return;
+    LS.players.filter(p=>p.bot&&LS.round.fingers[p.id]==null)
+      .forEach(b=>LocalNet('fingers',{pid:b.id,n:rnd(0,5)}));
+    const virou = LS.round.phase==='play';
+    botSync();
+    if(virou) scheduleBotPlay();
+  },5200));
   LS.players.filter(p=>p.bot).forEach(b=>{
     botTimers.push(setTimeout(()=>{
       if(!LS.round||LS.round.phase!=='fingers') return;
       LocalNet('fingers',{pid:b.id,n:rnd(0,5)});
-      if(LS.round.phase==='play') scheduleBotPlay();
-      render();
+      const virou = LS.round.phase==='play';
+      botSync();
+      if(virou) scheduleBotPlay();
     },rnd(900,3400)));
   });
 }
@@ -712,7 +729,7 @@ function scheduleBotPlay(){
       if(!LS.round||LS.round.phase!=='play') return;
       LocalNet('submit',{pid:b.id,answers:ans});
       if(Math.random()<.6){ LocalNet('stop',{pid:b.id}); onStopped(b.name); }
-      render();
+      botSync();
     },when));
   });
 }
@@ -818,6 +835,14 @@ vid.setAttribute('playsinline','');
 vid.setAttribute('webkit-playsinline','');
 vid.setAttribute('x5-playsinline','');
 vid.preload='auto';
+(function warm(){
+  try{
+    const w=document.createElement('video');
+    w.preload='metadata'; w.muted=true; w.playsInline=true;
+    w.src=OPENING[0][0];
+    w.addEventListener('error',()=>{ if(OPENING[0][1]) w.src=OPENING[0][1]; },{once:true});
+  }catch(e){}
+})();
 
 async function goFullscreen(){
   const el=document.documentElement;
@@ -827,14 +852,29 @@ async function goFullscreen(){
   }catch(e){}
   try{ await screen.orientation.lock('portrait'); }catch(e){}
 }
+function unlockAudio(){
+  try{
+    AC=AC||new (window.AudioContext||window.webkitAudioContext)();
+    if(AC.state==='suspended') AC.resume();
+    const b=AC.createBuffer(1,1,22050), sN=AC.createBufferSource();
+    sN.buffer=b; sN.connect(AC.destination); sN.start(0);
+  }catch(e){}
+}
 $('gateBtn').onclick=()=>{
-  sfx('go');
-  goFullscreen();
+  unlockAudio();
   $('gate').classList.add('gone');
   $('opening').classList.add('on');
   clipIx=0; candIx=0; playedLast=false;
-  playClip();
+  playClip();                 // o play sai primeiro, ainda dentro do gesto
+  setTimeout(goFullscreen,60); // tela cheia depois, sem disputar o gesto
 };
+const ERRO={1:'carregamento cancelado',2:'falha de rede',
+  3:'não consegui decodificar o vídeo',4:'arquivo não encontrado ou formato não suportado'};
+function diag(t){
+  const d=$('vidDiag'); if(!d) return;
+  d.textContent=t; d.classList.remove('hide');
+  clearTimeout(d._t); d._t=setTimeout(()=>d.classList.add('hide'),6000);
+}
 function setLoad(on,txt){
   const l=$('vidLoad');
   l.classList.toggle('hide',!on);
@@ -848,12 +888,20 @@ function playClip(){
   const src=list[candIx];
   if(!src){ candIx=0; clipIx++; return playClip(); }
   setLoad(true,'Carregando abertura…');
-  vid.src=src; vid.load(); vid.muted=false; vid.volume=1;
+  diag('tentando '+src);
+  vid.muted=false; vid.volume=1;
+  vid.src=src;                       // atribuir src ja dispara o carregamento
   const pr=vid.play();
-  if(pr&&pr.catch) pr.catch(()=>{
+  if(pr&&pr.catch) pr.catch(err=>{
+    diag('som bloqueado ('+err.name+') — tentando mudo');
     vid.muted=true;
     const p2=vid.play();
-    if(p2&&p2.catch) p2.catch(()=>{ $('tapPlay').classList.remove('hide'); setLoad(false); });
+    if(p2&&p2.catch) p2.catch(e2=>{
+      diag('play recusado: '+e2.name);
+      $('tapPlay').classList.remove('hide'); setLoad(false);
+    });
+    setTimeout(()=>{ if(!opDone&&vid.muted&&!vid.paused){ vid.muted=false;
+      if(vid.muted) showSoundBtn(); } },320);
   });
   startWatch();
 }
@@ -872,11 +920,18 @@ function startWatch(){
 ['progress','loadstart','loadedmetadata','loadeddata','canplay','canplaythrough','playing','timeupdate']
   .forEach(ev=>vid.addEventListener(ev,()=>{ tick=Date.now(); }));
 function nextCand(){ if(opDone) return; clearInterval(wd); candIx++; playClip(); }
-vid.addEventListener('error',nextCand);
+vid.addEventListener('error',()=>{
+  const c=vid.error&&vid.error.code;
+  diag((OPENING[clipIx]||[])[candIx]+' → '+(ERRO[c]||'erro '+c));
+  nextCand();
+});
 vid.addEventListener('stalled',()=>{ if(!opDone) setLoad(true,'Rede lenta — buscando o vídeo…'); });
 vid.addEventListener('waiting',()=>{ if(!opDone) setLoad(true,'Carregando…'); });
+function showSoundBtn(){ $('soundBtn').classList.remove('hide'); }
 vid.addEventListener('playing',()=>{
   setLoad(false); $('tapPlay').classList.add('hide');
+  if(vid.muted){ vid.muted=false; if(vid.muted) showSoundBtn(); }
+  else $('soundBtn').classList.add('hide');
   if(clipIx===OPENING.length-1) playedLast=true;
 });
 vid.addEventListener('ended',()=>{
@@ -929,7 +984,9 @@ $('opening').addEventListener('click',e=>{
 });
 $('enterBtn').onclick=()=>{ sfx('go'); enterGame(); };
 $('hotJogar').onclick=()=>{ sfx('go'); enterGame(); };
-$('tapPlay').onclick=()=>{ $('tapPlay').classList.add('hide'); vid.muted=false;
+$('soundBtn').onclick=()=>{ unlockAudio(); vid.muted=false; vid.volume=1;
+  vid.play().catch(()=>{}); $('soundBtn').classList.add('hide'); };
+$('tapPlay').onclick=()=>{ unlockAudio(); $('tapPlay').classList.add('hide'); vid.muted=false;
   vid.play().catch(()=>{ vid.muted=true; vid.play().catch(enterGame); }); startWatch(); };
 $('skipBtn').onclick=()=>{ sfx('pick'); enterGame(); };
 $('muteBtn').onclick=()=>{
@@ -1442,6 +1499,14 @@ $('howBtn').onclick=()=>openSheet(`
   <button class="btn ghost block sm" style="margin-top:18px" onclick="document.getElementById('sheet').classList.remove('on')">Fechar</button>`);
 
 
+(function(){
+  let n=0,t=null;
+  const logo=document.querySelector('h1.logo');
+  if(logo) logo.addEventListener('click',()=>{
+    clearTimeout(t); n++; t=setTimeout(()=>n=0,900);
+    if(n>=5){ n=0; $('srvBtn').click(); }
+  });
+})();
 $('srvBtn').onclick=()=>openSheet(`
   <h2 style="margin-bottom:10px">Servidor das salas</h2>
   <div class="note" style="margin-bottom:14px">
