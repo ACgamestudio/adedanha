@@ -8,7 +8,7 @@
  * Estado fica em CacheService (expira em 6h). Sem planilha, sem setup.
  */
 
-var VERSION = '1.2';
+var VERSION = '1.4';
 var TTL = 21600;
 var ALPHA = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 var HARD = ['K','W','X','Y','Z','Q'];
@@ -32,6 +32,16 @@ function doGet() {
 
 function handle(req) {
   var action = req.action, room = req.room, pid = req.pid, d = req.data || {};
+
+  if (action === 'voices') {
+    var vids = (d.ids || []).slice(0, 8), clips = {};
+    var vc = CacheService.getScriptCache();
+    for (var v = 0; v < vids.length; v++) {
+      var raw = vc.get('vc_' + room + '_' + vids[v]);
+      if (raw) clips[vids[v]] = raw;
+    }
+    return { clips: clips };
+  }
 
   if (action === 'avatars') {
     var ids = (d.ids || []).slice(0, 12), pics = {};
@@ -85,6 +95,18 @@ function handle(req) {
         }
         break;
 
+      case 'voice': {
+        var au = String(d.audio || '');
+        if (au.indexOf('data:audio/') !== 0) throw new Error('formato de áudio inválido');
+        if (au.length > 95000) throw new Error('recado longo demais');
+        var vid = String(Date.now()) + Math.floor(Math.random() * 900 + 100);
+        CacheService.getScriptCache().put('vc_' + room + '_' + vid, au, 3600);
+        st.voices = st.voices || [];
+        st.voices.push({ id: vid, pid: pid, t: Date.now() });
+        while (st.voices.length > 8) st.voices.shift();
+        break;
+      }
+
       case 'avatar':
         savePic(room, pid, d.pic);
         var mp = byId(st, pid);
@@ -115,6 +137,10 @@ function handle(req) {
 
       case 'stop':
         if (st.phase !== 'play') break;
+        // o tempo pode encerrar; jogador só encerra se completou tudo
+        if ((d.pid || pid) !== 'time' && faltamPara(st, pid) > 0) {
+          throw new Error('complete todas as categorias antes de parar');
+        }
         st.round.stoppedBy = d.pid || pid;
         st.round.phase = 'vote';
         st.phase = 'vote';
@@ -196,6 +222,17 @@ function resolveFingers(st) {
   st.round.phase = 'play';
   st.phase = 'play';
   st.round.endsAt = Date.now() + st.cfg.secs * 1000 + 4200;
+}
+
+function faltamPara(st, pid) {
+  var L = String(st.round.letter || '').toLowerCase();
+  var ans = st.round.answers[pid] || {};
+  var falta = 0;
+  st.cfg.cats.forEach(function (c) {
+    var n = normalize(ans[c] || '');
+    if (!n || n.charAt(0) !== L) falta++;
+  });
+  return falta;
 }
 
 function normalize(s) {
