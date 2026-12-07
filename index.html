@@ -34,7 +34,7 @@ button,input,select{font-family:inherit;font-size:inherit;color:inherit}
 button{border:none;background:none;cursor:pointer}
 .hide{display:none!important}
 
-.wrap{max-width:760px;margin:0 auto;padding:18px 16px 40px;min-height:100dvh;display:flex;flex-direction:column}
+.wrap{max-width:760px;margin:0 auto;padding:18px 16px 84px;min-height:100dvh;display:flex;flex-direction:column}
 .scr{display:none;flex:1;flex-direction:column}
 .scr.on{display:flex}
 
@@ -251,26 +251,41 @@ h2{font-family:var(--disp);font-size:clamp(19px,5vw,26px);letter-spacing:-.5px}
 .kv span:last-child{font-weight:700}
 
 
-/* ---------- walkie-talkie ---------- */
-#ptt{position:fixed;right:14px;bottom:calc(96px + env(safe-area-inset-bottom));z-index:55;
-  display:none;flex-direction:column;align-items:center;gap:7px}
+/* ---------- walkie-talkie (compacto, não cobre o conteúdo) ---------- */
+#ptt{position:fixed;right:0;bottom:calc(14px + env(safe-area-inset-bottom));z-index:55;
+  display:none;align-items:center;gap:4px;padding-right:10px;
+  transition:transform .25s ease,opacity .2s}
 #ptt.on{display:flex}
-#pttBtn{width:66px;height:66px;border-radius:50%;font-size:27px;
+#ptt.fold{transform:translateX(calc(100% - 24px))}
+#ptt.typing{opacity:0;pointer-events:none}
+#pttFold{width:22px;height:40px;border-radius:12px 0 0 12px;font-size:15px;
+  background:rgba(30,16,74,.8);border:1px solid var(--line2);border-right:none;color:var(--dim)}
+#pttBtn{width:46px;height:46px;border-radius:50%;font-size:20px;opacity:.72;
   background:linear-gradient(160deg,#c98cff,var(--grape));color:#fff;
-  box-shadow:0 6px 0 #6b21c9,0 0 26px rgba(168,85,247,.55);
-  touch-action:none;user-select:none;-webkit-user-select:none;transition:transform .1s}
-#pttBtn.rec{background:linear-gradient(160deg,#ff7fb0,var(--coral));
-  box-shadow:0 6px 0 #b81f5f,0 0 40px rgba(255,77,141,.85);transform:scale(1.1);
+  box-shadow:0 3px 0 #6b21c9,0 0 14px rgba(168,85,247,.45);
+  touch-action:none;user-select:none;-webkit-user-select:none;transition:transform .1s,opacity .15s}
+#pttBtn.rec{opacity:1;background:linear-gradient(160deg,#ff7fb0,var(--coral));
+  box-shadow:0 3px 0 #b81f5f,0 0 30px rgba(255,77,141,.85);transform:scale(1.18);
   animation:pttPulse .9s infinite}
-@keyframes pttPulse{50%{box-shadow:0 6px 0 #b81f5f,0 0 62px rgba(255,77,141,1)}}
+@keyframes pttPulse{50%{box-shadow:0 3px 0 #b81f5f,0 0 48px rgba(255,77,141,1)}}
 #pttBtn:disabled{opacity:.4}
-#pttLb{font-size:10.5px;font-weight:700;letter-spacing:1px;color:var(--dim);
-  background:rgba(10,5,32,.82);padding:4px 10px;border-radius:999px;white-space:nowrap;
-  border:1px solid var(--line)}
-#pttMute{width:34px;height:34px;border-radius:50%;font-size:15px;
+#pttLb{position:absolute;right:10px;bottom:calc(100% + 8px);display:none;
+  font-size:10.5px;font-weight:700;letter-spacing:1px;color:var(--dim);
+  background:rgba(10,5,32,.92);padding:4px 10px;border-radius:999px;white-space:nowrap;
+  border:1px solid var(--line);pointer-events:none}
+#pttLb.show{display:block}
+#pttMute{width:26px;height:26px;border-radius:50%;font-size:12px;opacity:.8;
   background:rgba(30,16,74,.85);border:1px solid var(--line2)}
 #pttMute.off{opacity:.5}
 .speaking{color:var(--mint)!important;border-color:var(--mint)!important}
+
+/* ---------- conferência no dicionário ---------- */
+.ans.nf .wd{color:var(--coral);text-decoration:line-through;text-decoration-thickness:2px}
+.nfg{flex:0 0 auto;width:30px;height:30px;border-radius:9px;display:flex;align-items:center;
+  justify-content:center;font-size:14px;text-decoration:none;
+  background:rgba(255,94,91,.16);border:1px solid rgba(255,94,91,.5)}
+#dictSt{margin-bottom:12px;color:var(--gold)}
+#dictSt:empty{display:none}
 
 /* ---------- portao / abertura ---------- */
 .veil{position:fixed;inset:0;z-index:200;background:#0c0a08;
@@ -465,6 +480,7 @@ h2{font-family:var(--disp);font-size:clamp(19px,5vw,26px);letter-spacing:-.5px}
     <div class="letter-badge" id="voteLetter" style="width:42px;height:42px;font-size:22px">A</div>
   </div>
   <div class="note" style="margin-bottom:12px" id="voteNote"></div>
+  <div class="note" id="dictSt"></div>
   <div class="stack" id="voteList"></div>
   <div style="margin-top:16px"><button class="btn block mint" id="closeVoteBtn">FECHAR PLACAR</button></div>
   <div class="note" id="waitVote" style="text-align:center;margin-top:14px">Esperando o anfitrião fechar…</div>
@@ -518,8 +534,9 @@ h2{font-family:var(--disp);font-size:clamp(19px,5vw,26px);letter-spacing:-.5px}
 
 <div id="ptt">
   <div id="pttLb">segure para falar</div>
-  <button id="pttBtn" aria-label="Segure para falar">🎙️</button>
+  <button id="pttFold" aria-label="Esconder microfone">›</button>
   <button id="pttMute" aria-label="Silenciar recados">🔊</button>
+  <button id="pttBtn" aria-label="Segure para falar">🎙️</button>
 </div>
 <div class="toast" id="toast"></div>
 <div class="sheet" id="sheet"><div class="inner" id="sheetIn"></div></div>
@@ -599,7 +616,7 @@ function pickLetter(st,sum){
 }
 function startRound(st){
   st.round={n:(st.round?st.round.n:0)+1,phase:'fingers',fingers:{},letter:null,
-    answers:{},votes:{},endsAt:0,stoppedBy:null,walk:null};
+    answers:{},votes:{},dict:{},endsAt:0,stoppedBy:null,walk:null};
   st.phase='fingers';
   return st;
 }
@@ -627,13 +644,15 @@ function scoreRound(st){
       const raw=((st.round.answers[p.id]||{})[cat]||'').trim();
       const n=norm(raw);
       let ok=!!n && n[0]===L.toLowerCase();
+      /* palavra não achada no dicionário só vale se a maioria contestar com ✓ */
+      const nf=((st.round.dict||{})[cat+'|'+p.id])===false;
       if(ok){
         const v=(st.round.votes[cat]||{})[p.id]||{};
         let yes=0,no=0;
         Object.keys(v).forEach(k=>{ if(k!==p.id){ v[k]?yes++:no++; } });
-        if(no>yes) ok=false;
+        if(nf?!(yes>no):no>yes) ok=false;
       }
-      res[p.id].cells[cat]={raw,norm:n,ok,pts:0};
+      res[p.id].cells[cat]={raw,norm:n,ok,nf,pts:0};
       if(ok) (valid[n]=valid[n]||[]).push(p.id);
     });
     const answered=Object.keys(valid).reduce((a,k)=>a+valid[k].length,0);
@@ -687,6 +706,7 @@ function LocalNet(action,d){
       (LS.round.votes[d.cat]=LS.round.votes[d.cat]||{});
       (LS.round.votes[d.cat][d.target]=LS.round.votes[d.cat][d.target]||{});
       LS.round.votes[d.cat][d.target][d.pid]=d.ok; break;
+    case 'dict': LS.round.dict=Object.assign(LS.round.dict||{},d.flags||{}); break;
     case 'close': scoreRound(LS); break;
     case 'next': nextRound(LS); if(LS.phase==='fingers') scheduleBotFingers(); break;
     case 'state': break;
@@ -1034,8 +1054,26 @@ let mediaRec=null, chunks=[], recStart=0, recTimer=null, voxMute=false, voxBusy=
 let playQ=[], playing=false;
 
 function pttShow(on){ $('ptt').classList.toggle('on',!!on); }
+const PTT_IDLE='segure para falar';
 function pttLabel(t,cls){ const l=$('pttLb'); l.textContent=t;
-  l.classList.toggle('speaking',cls==='fala'); }
+  l.classList.toggle('speaking',cls==='fala');
+  const idle=(t===PTT_IDLE);
+  l.classList.toggle('show',!idle);
+  clearTimeout(l._t);
+  if(!idle&&cls!=='fala'&&!/^gravando/.test(t))
+    l._t=setTimeout(()=>l.classList.remove('show'),2600);
+}
+/* recolher o microfone na borda + sumir enquanto o teclado está aberto */
+(function(){
+  const box=$('ptt'),fold=$('pttFold');
+  const set=f=>{ box.classList.toggle('fold',f); fold.textContent=f?'‹':'›';
+    try{ localStorage.setItem('ade_ptt_fold',f?'1':'0'); }catch(e){} };
+  try{ if(localStorage.getItem('ade_ptt_fold')==='1') set(true); }catch(e){}
+  fold.onclick=()=>set(!box.classList.contains('fold'));
+  const isField=t=>t&&/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
+  document.addEventListener('focusin',e=>{ if(isField(e.target)) box.classList.add('typing'); });
+  document.addEventListener('focusout',()=>box.classList.remove('typing'));
+})();
 
 function pickMime(){
   const c=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'];
@@ -1278,7 +1316,7 @@ function onPhaseEnter(ph){
   if(ph==='fingers'){ show('scrFingers'); myAnswers={}; myVotes={};
     $('fingerPick').classList.remove('hide'); $('fingerShow').classList.add('hide'); }
   if(ph==='play'){ show('scrPlay'); buildFields(); sfx('go'); }
-  if(ph==='vote'){ show('scrVote'); sfx('stop'); buildVote(); }
+  if(ph==='vote'){ show('scrVote'); sfx('stop'); buildVote(); runDictCheck(); }
   if(ph==='score'||ph==='end'){ show('scrScore'); sfx(ph==='end'?'win':'good'); }
 }
 
@@ -1535,7 +1573,7 @@ function buildVote(){
   $('voteLetter').textContent=L;
   const by=S.round.stoppedBy;
   const who=by==='time'?'O tempo acabou':(S.players.find(p=>p.id===by)?.name||'Alguém')+' apertou STOP';
-  $('voteNote').innerHTML=`${who}. Marque ✕ no que não vale. Vale por <b>maioria</b> — palavra que não começa com <b>${L}</b> já cai sozinha.`;
+  $('voteNote').innerHTML=`${who}. Marque ✕ no que não vale. Vale por <b>maioria</b> — palavra que não começa com <b>${L}</b> já cai sozinha, e palavra que não existe no dicionário (🔎) também, a menos que a maioria marque ✓.`;
   const w=$('voteList'); w.innerHTML='';
   S.cfg.cats.forEach(cat=>{
     const box=document.createElement('div'); box.className='vcat';
@@ -1545,6 +1583,7 @@ function buildVote(){
       const n=norm(raw);
       const badLetter=!!n && n[0]!==L.toLowerCase();
       const row=document.createElement('div'); row.className='ans';
+      row.dataset.key=cat+'|'+p.id; row.dataset.raw=raw;
       const mine=p.id===ME.id;
       row.innerHTML=`<span class="who">${esc(p.name)}</span>
         <span class="wd ${raw?'':'void'}">${raw?esc(raw):'— em branco'}</span>`;
@@ -1581,8 +1620,98 @@ function buildVote(){
   });
   $('closeVoteBtn').classList.toggle('hide',!isHost());
   $('waitVote').classList.toggle('hide',isHost());
+  paintDict();
 }
-function renderVote(){}
+function renderVote(){ paintDict(); }
+
+/* ---------- CONFERÊNCIA NO DICIONÁRIO ----------
+   O Google não deixa um site consultar a busca direto (sem chave, e bloqueia por CORS),
+   então a checagem usa as APIs abertas da Wikipédia e do Wiktionary (pt), que respondem
+   ao navegador. Palavra sem nenhum resultado ganha 🔎 e cai sozinha — a menos que a
+   maioria dos outros jogadores marque ✓. O 🔎 abre a busca no Google p/ tirar a dúvida. */
+const DICT_CACHE=new Map();
+const WIKI_PT='https://pt.wikipedia.org/w/api.php';
+const WIKT_PT='https://pt.wiktionary.org/w/api.php';
+const WIKT_EN='https://en.wiktionary.org/w/api.php';
+async function wikiJson(url,signal){
+  const r=await fetch(url,{signal}); if(!r.ok) throw new Error('http '+r.status);
+  return r.json();
+}
+const wikiTitles=async(base,q,signal)=>
+  (await wikiJson(base+'?action=opensearch&format=json&origin=*&limit=10&namespace=0&search='+encodeURIComponent(q),signal))[1]||[];
+const wikiHits=async(q,signal)=>{
+  const j=await wikiJson(WIKI_PT+'?action=query&list=search&format=json&origin=*&srlimit=1&srwhat=text&srsearch='
+    +encodeURIComponent('"'+q+'"'),signal);
+  return (j.query&&j.query.searchinfo&&j.query.searchinfo.totalhits)||0;
+};
+/* true = existe · false = não achou · null = não deu pra consultar (não pune ninguém) */
+async function wordExists(raw,english){
+  const n=norm(raw); if(!n) return null;
+  const key=(english?'en:':'')+n;
+  if(DICT_CACHE.has(key)) return DICT_CACHE.get(key);
+  const ctl=new AbortController(), to=setTimeout(()=>ctl.abort(),5000);
+  try{
+    const sing=w=>w.replace(/s$/,'');
+    const same=t=>{ const a=norm(t); return a===n||sing(a)===sing(n); };
+    const bases=english?[WIKI_PT,WIKT_PT,WIKT_EN]:[WIKI_PT,WIKT_PT];
+    const lists=await Promise.all(bases.map(b=>wikiTitles(b,raw,ctl.signal)));
+    let ok=lists.some(l=>l.some(same));
+    if(!ok) ok=(await wikiHits(raw,ctl.signal))>0;
+    DICT_CACHE.set(key,ok); return ok;
+  }catch(e){ return null; }
+  finally{ clearTimeout(to); }
+}
+function paintDict(){
+  if(!S||!S.round||S.phase!=='vote') return;
+  const fl=S.round.dict||{}; let n=0;
+  document.querySelectorAll('#voteList .ans[data-key]').forEach(row=>{
+    const bad=fl[row.dataset.key]===false;
+    row.classList.toggle('nf',bad);
+    const has=row.querySelector('.nfg');
+    if(bad){ n++;
+      if(!has){
+        const a=document.createElement('a'); a.className='nfg'; a.textContent='🔎';
+        a.target='_blank'; a.rel='noopener';
+        a.href='https://www.google.com/search?q='+encodeURIComponent(row.dataset.raw);
+        a.title='Não achei no dicionário — conferir no Google';
+        row.querySelector('.wd').after(a);
+      }
+    } else if(has) has.remove();
+  });
+  if(!dictBusy) $('dictSt').textContent=n?`🔎 ${n} palavra${n>1?'s':''} não encontrada${n>1?'s':''} no dicionário. Toque no 🔎 para conferir no Google; ela só vale se a maioria marcar ✓.`:'';
+}
+let dictRun=0, dictBusy=false;
+async function runDictCheck(){
+  const run=++dictRun;
+  dictBusy=false; $('closeVoteBtn').disabled=false;
+  if(!isHost()) return;                       // só o anfitrião consulta e publica o resultado
+  const L=S.round.letter.toLowerCase(), jobs=[];
+  S.players.forEach(p=>{ if(p.bot) return;
+    S.cfg.cats.forEach(cat=>{
+      const raw=((S.round.answers[p.id]||{})[cat]||'').trim(), n=norm(raw);
+      if(n&&n[0]===L) jobs.push({cat,pid:p.id,raw});
+    });
+  });
+  if(!jobs.length) return;
+  dictBusy=true;
+  const cb=$('closeVoteBtn'), cbTxt='FECHAR PLACAR';
+  cb.disabled=true; cb.textContent='CONFERINDO PALAVRAS…';
+  $('dictSt').textContent='🔎 Conferindo se as palavras existem…';
+  const flags={}, deadline=Date.now()+12000; let i=0;
+  const worker=async()=>{
+    while(i<jobs.length&&Date.now()<deadline&&run===dictRun){
+      const j=jobs[i++];
+      if(await wordExists(j.raw,j.cat==='Palavra em inglês')===false) flags[j.cat+'|'+j.pid]=false;
+    }
+  };
+  await Promise.all(Array.from({length:Math.min(5,jobs.length)},worker));
+  if(run!==dictRun) return;                   // rodada mudou no meio
+  dictBusy=false; cb.disabled=false; cb.textContent=cbTxt; $('dictSt').textContent='';
+  if(Object.keys(flags).length){
+    try{ S=await Net.call('dict',{flags}); }catch(e){ /* servidor sem a ação: segue sem dicionário */ }
+  }
+  paintDict();
+}
 $('closeVoteBtn').onclick=async()=>{ sfx('go'); S=await Net.call('close',{}); render(); };
 
 /* ---------- PLACAR ---------- */
@@ -1625,7 +1754,7 @@ function renderScore(){
       const d=document.createElement('div'); d.className='kv';
       const cls=c.pts>=10?'p10':(c.pts===5?'p5':'p0');
       d.innerHTML=`<span style="color:var(--dim)">${cat}</span>
-        <span>${c.raw?esc(c.raw):'—'} <b class="pts ${cls}" style="margin-left:6px">${c.pts}</b></span>`;
+        <span>${c.raw?esc(c.raw):'—'}${c.nf&&!c.ok?' 🔎':''} <b class="pts ${cls}" style="margin-left:6px">${c.pts}</b></span>`;
       b.appendChild(d);
     });
   }
