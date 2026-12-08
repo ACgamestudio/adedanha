@@ -274,6 +274,9 @@ h2{font-family:var(--disp);font-size:clamp(19px,5vw,26px);letter-spacing:-.5px}
   background:rgba(10,5,32,.92);padding:4px 10px;border-radius:999px;white-space:nowrap;
   border:1px solid var(--line);pointer-events:none}
 #pttLb.show{display:block}
+#musBtn,#musNext{width:26px;height:26px;border-radius:50%;font-size:12px;opacity:.8;
+  background:rgba(30,16,74,.85);border:1px solid var(--line2)}
+#musBtn.off{opacity:.5}
 #pttMute{width:26px;height:26px;border-radius:50%;font-size:12px;opacity:.8;
   background:rgba(30,16,74,.85);border:1px solid var(--line2)}
 #pttMute.off{opacity:.5}
@@ -535,6 +538,8 @@ h2{font-family:var(--disp);font-size:clamp(19px,5vw,26px);letter-spacing:-.5px}
 <div id="ptt">
   <div id="pttLb">segure para falar</div>
   <button id="pttFold" aria-label="Esconder microfone">›</button>
+  <button id="musNext" class="hide" aria-label="Próxima música">⏭</button>
+  <button id="musBtn" class="hide" aria-label="Música ligada/desligada">🎵</button>
   <button id="pttMute" aria-label="Silenciar recados">🔊</button>
   <button id="pttBtn" aria-label="Segure para falar">🎙️</button>
 </div>
@@ -616,7 +621,7 @@ function pickLetter(st,sum){
 }
 function startRound(st){
   st.round={n:(st.round?st.round.n:0)+1,phase:'fingers',fingers:{},letter:null,
-    answers:{},votes:{},dict:{},endsAt:0,stoppedBy:null,walk:null};
+    answers:{},votes:{},endsAt:0,stoppedBy:null,walk:null};
   st.phase='fingers';
   return st;
 }
@@ -644,15 +649,13 @@ function scoreRound(st){
       const raw=((st.round.answers[p.id]||{})[cat]||'').trim();
       const n=norm(raw);
       let ok=!!n && n[0]===L.toLowerCase();
-      /* palavra não achada no dicionário só vale se a maioria contestar com ✓ */
-      const nf=((st.round.dict||{})[cat+'|'+p.id])===false;
       if(ok){
         const v=(st.round.votes[cat]||{})[p.id]||{};
         let yes=0,no=0;
         Object.keys(v).forEach(k=>{ if(k!==p.id){ v[k]?yes++:no++; } });
-        if(nf?!(yes>no):no>yes) ok=false;
+        if(no>yes) ok=false;
       }
-      res[p.id].cells[cat]={raw,norm:n,ok,nf,pts:0};
+      res[p.id].cells[cat]={raw,norm:n,ok,pts:0};
       if(ok) (valid[n]=valid[n]||[]).push(p.id);
     });
     const answered=Object.keys(valid).reduce((a,k)=>a+valid[k].length,0);
@@ -675,11 +678,11 @@ function nextRound(st){
 
 /* ===================== TRANSPORTE ===================== */
 const Net={
-  async call(action,data){
+  async call(action,data,asPid){
     if(MODE!=='online') return LocalNet(action,data);
     const res=await fetch(API,{method:'POST',redirect:'follow',
       headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body:JSON.stringify({action,room:ROOM,pid:ME.id,data})});
+      body:JSON.stringify({action,room:ROOM,pid:asPid||ME.id,data})});
     const j=await res.json();
     if(j.error) throw new Error(j.error);
     return j.state;
@@ -706,7 +709,6 @@ function LocalNet(action,d){
       (LS.round.votes[d.cat]=LS.round.votes[d.cat]||{});
       (LS.round.votes[d.cat][d.target]=LS.round.votes[d.cat][d.target]||{});
       LS.round.votes[d.cat][d.target][d.pid]=d.ok; break;
-    case 'dict': LS.round.dict=Object.assign(LS.round.dict||{},d.flags||{}); break;
     case 'close': scoreRound(LS); break;
     case 'next': nextRound(LS); if(LS.phase==='fingers') scheduleBotFingers(); break;
     case 'state': break;
@@ -1047,6 +1049,83 @@ $('muteBtn').onclick=()=>{
 };
 
 
+/* ===================== MÚSICA DE FUNDO =====================
+   Coloque os .mp3 na pasta assets/musicas/ e liste os nomes em
+   assets/musicas/playlist.json. Sem lista, o jogo procura musica1.mp3,
+   musica2.mp3… em sequência. Toca em ordem aleatória durante a partida. */
+const MUS={list:[],queue:[],cur:null,el:new Audio(),on:true,started:false,init:null,vol:.35,duck:false};
+try{ if(localStorage.getItem('ade_mus')==='0') MUS.on=false; }catch(e){}
+MUS.el.preload='auto';
+const musShuffle=a=>{ for(let i=a.length-1;i>0;i--){ const j=rnd(0,i); [a[i],a[j]]=[a[j],a[i]]; } return a; };
+function musExists(src){
+  return new Promise(res=>{
+    const a=new Audio(); a.preload='metadata';
+    const done=v=>{ a.onloadedmetadata=a.onerror=null; res(v); };
+    a.onloadedmetadata=()=>done(true); a.onerror=()=>done(false);
+    setTimeout(()=>done(false),4000); a.src=src;
+  });
+}
+async function musLoad(){
+  let L=[];
+  try{
+    const r=await fetch('assets/musicas/playlist.json',{cache:'no-store'});
+    if(r.ok){ const j=await r.json();
+      L=(Array.isArray(j)?j:(j.musicas||[])).filter(x=>typeof x==='string'&&x.trim()); }
+  }catch(e){}
+  L=L.map(f=>/^(https?:|assets\/)/.test(f)?f:'assets/musicas/'+encodeURI(f));
+  if(!L.length){
+    for(let i=1;i<=60;i++){ const f='assets/musicas/musica'+i+'.mp3';
+      if(await musExists(f)) L.push(f); else break; }
+  }
+  MUS.list=L;
+  $('musBtn').classList.toggle('hide',!L.length);
+  $('musNext').classList.toggle('hide',L.length<2);
+  musIcon();
+}
+function musIcon(){ const b=$('musBtn'); b.textContent=MUS.on?'🎵':'🔇'; b.classList.toggle('off',!MUS.on); }
+function musVol(){ MUS.el.volume=MUS.duck?.07:MUS.vol; }
+function musDuck(on){ MUS.duck=!!on; musVol(); }
+function musPlay(){
+  if(!MUS.on||!MUS.started||!MUS.cur) return;
+  musVol(); const p=MUS.el.play(); if(p&&p.catch) p.catch(()=>{});
+}
+function musNext(){
+  if(!MUS.list.length) return;
+  if(!MUS.queue.length){
+    MUS.queue=musShuffle([...MUS.list]);
+    if(MUS.queue.length>1&&MUS.queue[0]===MUS.cur) MUS.queue.push(MUS.queue.shift());
+  }
+  MUS.cur=MUS.queue.shift(); MUS.el.src=MUS.cur;
+  if(MUS.on&&MUS.started){
+    const nm=decodeURIComponent(MUS.cur.split('/').pop()).replace(/\.[^.]+$/,'');
+    toast('♪ '+nm,1800);
+  }
+  musPlay();
+}
+MUS.el.onended=musNext;
+MUS.el.onerror=()=>{            // arquivo ruim/ausente: tira da lista e segue
+  MUS.list=MUS.list.filter(x=>x!==MUS.cur); MUS.queue=MUS.queue.filter(x=>x!==MUS.cur);
+  $('musNext').classList.toggle('hide',MUS.list.length<2);
+  if(MUS.list.length) musNext(); else $('musBtn').classList.add('hide');
+};
+async function musStart(){
+  if(MUS.started) return;
+  MUS.started=true;
+  if(!MUS.init) MUS.init=musLoad();
+  await MUS.init;
+  if(!MUS.started) return;
+  if(!MUS.cur) musNext(); else musPlay();
+}
+function musStop(){ MUS.started=false; try{ MUS.el.pause(); }catch(e){} }
+$('musBtn').onclick=()=>{
+  MUS.on=!MUS.on; musIcon();
+  try{ localStorage.setItem('ade_mus',MUS.on?'1':'0'); }catch(e){}
+  if(MUS.on){ if(!MUS.cur) musNext(); else musPlay(); } else MUS.el.pause();
+};
+$('musNext').onclick=()=>{ if(!MUS.on){ MUS.on=true; musIcon(); try{ localStorage.setItem('ade_mus','1'); }catch(e){} } musNext(); };
+/* se o navegador bloqueou o autoplay, o primeiro toque na tela libera */
+document.addEventListener('pointerdown',()=>{ if(MUS.started&&MUS.on&&MUS.cur&&MUS.el.paused) musPlay(); },{passive:true});
+
 /* ===================== WALKIE-TALKIE ===================== */
 const VOX={};              // id -> dataURL ja baixado
 const HEARD=new Set();     // ids ja tocados
@@ -1095,7 +1174,7 @@ async function startRec(){
     mediaRec.onstop=()=>{ st.getTracks().forEach(t=>t.stop()); finishRec(); };
     mediaRec.start();
     recStart=Date.now();
-    $('pttBtn').classList.add('rec');
+    $('pttBtn').classList.add('rec'); musDuck(true);
     pttLabel('gravando… 5s');
     recTimer=setInterval(()=>{
       const left=5-Math.floor((Date.now()-recStart)/1000);
@@ -1109,7 +1188,7 @@ async function startRec(){
 }
 function stopRec(){
   clearInterval(recTimer);
-  $('pttBtn').classList.remove('rec');
+  $('pttBtn').classList.remove('rec'); musDuck(playing);
   if(mediaRec&&mediaRec.state!=='inactive'){ try{ mediaRec.stop(); }catch(e){} }
 }
 async function finishRec(){
@@ -1168,8 +1247,8 @@ async function syncVoices(){
 }
 function enqueue(id,who,data){ playQ.push({id,who,data}); if(!playing) drain(); }
 function drain(){
-  if(voxMute||!playQ.length){ playing=false; pttLabel('segure para falar'); return; }
-  playing=true;
+  if(voxMute||!playQ.length){ playing=false; musDuck(false); pttLabel('segure para falar'); return; }
+  playing=true; musDuck(true);
   const it=playQ.shift();
   const a=new Audio(it.data);
   a.volume=1;
@@ -1273,7 +1352,7 @@ $('goJoin').onclick=async()=>{
       '<button class="btn block" style="margin-top:16px" onclick="document.getElementById(\'sheet\').classList.remove(\'on\')">Fechar</button>'); }
 };
 $('leaveBtn').onclick=()=>{
-  stopLoop(); clearBots(); pttShow(false); playQ=[]; HEARD.clear(); S=null; ROOM=null; LS=null; show('scrHome');
+  stopLoop(); clearBots(); pttShow(false); musStop(); playQ=[]; HEARD.clear(); S=null; ROOM=null; LS=null; show('scrHome');
 };
 
 /* deep-link ?sala=XXXX */
@@ -1298,6 +1377,7 @@ let picBusy=false;
 function render(){
   if(!S) return;
   pttShow(!!ROOM);
+  if(ROOM) musStart();
   syncVoices();
   if(!picBusy&&S.players&&S.players.some(p=>p.pic&&!PICS[p.id])){
     picBusy=true;
@@ -1316,7 +1396,7 @@ function onPhaseEnter(ph){
   if(ph==='fingers'){ show('scrFingers'); myAnswers={}; myVotes={};
     $('fingerPick').classList.remove('hide'); $('fingerShow').classList.add('hide'); }
   if(ph==='play'){ show('scrPlay'); buildFields(); sfx('go'); }
-  if(ph==='vote'){ show('scrVote'); sfx('stop'); buildVote(); runDictCheck(); }
+  if(ph==='vote'){ show('scrVote'); sfx('stop'); buildVote(); runDictCheck(true); }
   if(ph==='score'||ph==='end'){ show('scrScore'); sfx(ph==='end'?'win':'good'); }
 }
 
@@ -1573,7 +1653,7 @@ function buildVote(){
   $('voteLetter').textContent=L;
   const by=S.round.stoppedBy;
   const who=by==='time'?'O tempo acabou':(S.players.find(p=>p.id===by)?.name||'Alguém')+' apertou STOP';
-  $('voteNote').innerHTML=`${who}. Marque ✕ no que não vale. Vale por <b>maioria</b> — palavra que não começa com <b>${L}</b> já cai sozinha, e palavra que não existe no dicionário (🔎) também, a menos que a maioria marque ✓.`;
+  $('voteNote').innerHTML=`${who}. Marque ✕ no que não vale. Vale por <b>maioria</b> — palavra que não começa com <b>${L}</b> já cai sozinha, e palavra que não existe no dicionário (🔎) ganha um ✕ automático — marque ✓ se ela existir.`;
   const w=$('voteList'); w.innerHTML='';
   S.cfg.cats.forEach(cat=>{
     const box=document.createElement('div'); box.className='vcat';
@@ -1622,7 +1702,7 @@ function buildVote(){
   $('waitVote').classList.toggle('hide',isHost());
   paintDict();
 }
-function renderVote(){ paintDict(); }
+function renderVote(){ paintDict(); runDictCheck(); }
 
 /* ---------- CONFERÊNCIA NO DICIONÁRIO ----------
    O Google não deixa um site consultar a busca direto (sem chave, e bloqueia por CORS),
@@ -1658,14 +1738,19 @@ async function wordExists(raw,english){
     let ok=lists.some(l=>l.some(same));
     if(!ok) ok=(await wikiHits(raw,ctl.signal))>0;
     DICT_CACHE.set(key,ok); return ok;
-  }catch(e){ return null; }
+  }catch(e){ console.warn('dicionario: falha na consulta',e); return null; }
   finally{ clearTimeout(to); }
 }
+const DICT_PID='dicionario';           // "jogador" fictício que dá o ✕ automático (funciona com o servidor antigo)
+const DICT_DONE=new Set(), DICT_TRY={};
+let dictRun=0, dictBusy=false, dictMsg='';
+const dictFlagged=(cat,pid)=>((((S.round.votes||{})[cat]||{})[pid])||{})[DICT_PID]===false;
 function paintDict(){
   if(!S||!S.round||S.phase!=='vote') return;
-  const fl=S.round.dict||{}; let n=0;
+  let n=0;
   document.querySelectorAll('#voteList .ans[data-key]').forEach(row=>{
-    const bad=fl[row.dataset.key]===false;
+    const [cat,pid]=row.dataset.key.split('|');
+    const bad=dictFlagged(cat,pid);
     row.classList.toggle('nf',bad);
     const has=row.querySelector('.nfg');
     if(bad){ n++;
@@ -1678,41 +1763,44 @@ function paintDict(){
       }
     } else if(has) has.remove();
   });
-  if(!dictBusy) $('dictSt').textContent=n?`🔎 ${n} palavra${n>1?'s':''} não encontrada${n>1?'s':''} no dicionário. Toque no 🔎 para conferir no Google; ela só vale se a maioria marcar ✓.`:'';
+  $('dictSt').textContent = dictBusy ? '🔎 Conferindo se as palavras existem…'
+    : n ? `🔎 ${n} palavra${n>1?'s':''} não encontrada${n>1?'s':''} no dicionário (vale como um ✕). Toque no 🔎 para conferir no Google e marque ✓ se ela existir.`
+    : dictMsg;
 }
-let dictRun=0, dictBusy=false;
-async function runDictCheck(){
-  const run=++dictRun;
-  dictBusy=false; $('closeVoteBtn').disabled=false;
-  if(!isHost()) return;                       // só o anfitrião consulta e publica o resultado
+async function runDictCheck(fresh){
+  if(fresh){ dictRun++; DICT_DONE.clear(); for(const k in DICT_TRY) delete DICT_TRY[k];
+    dictBusy=false; dictMsg=''; const c=$('closeVoteBtn'); c.disabled=false; c.textContent='FECHAR PLACAR'; }
+  if(dictBusy||!isHost()||!S||!S.round||S.phase!=='vote') return;
   const L=S.round.letter.toLowerCase(), jobs=[];
   S.players.forEach(p=>{ if(p.bot) return;
     S.cfg.cats.forEach(cat=>{
-      const raw=((S.round.answers[p.id]||{})[cat]||'').trim(), n=norm(raw);
-      if(n&&n[0]===L) jobs.push({cat,pid:p.id,raw});
+      const raw=((S.round.answers[p.id]||{})[cat]||'').trim(), n=norm(raw), k=cat+'|'+p.id+'|'+raw;
+      if(n&&n[0]===L&&!DICT_DONE.has(k)&&(DICT_TRY[k]||0)<2) jobs.push({cat,pid:p.id,raw,k});
     });
   });
   if(!jobs.length) return;
-  dictBusy=true;
-  const cb=$('closeVoteBtn'), cbTxt='FECHAR PLACAR';
-  cb.disabled=true; cb.textContent='CONFERINDO PALAVRAS…';
-  $('dictSt').textContent='🔎 Conferindo se as palavras existem…';
-  const flags={}, deadline=Date.now()+12000; let i=0;
+  const run=dictRun; dictBusy=true;
+  const cb=$('closeVoteBtn'); cb.disabled=true; cb.textContent='CONFERINDO PALAVRAS…';
+  paintDict();
+  const deadline=Date.now()+12000, bad=[]; let okN=0, failN=0, i=0;
   const worker=async()=>{
     while(i<jobs.length&&Date.now()<deadline&&run===dictRun){
-      const j=jobs[i++];
-      if(await wordExists(j.raw,j.cat==='Palavra em inglês')===false) flags[j.cat+'|'+j.pid]=false;
+      const j=jobs[i++], r=await wordExists(j.raw,j.cat==='Palavra em inglês');
+      DICT_TRY[j.k]=(DICT_TRY[j.k]||0)+1;
+      if(r===null) failN++; else { DICT_DONE.add(j.k); okN++; if(r===false) bad.push(j); }
     }
   };
   await Promise.all(Array.from({length:Math.min(5,jobs.length)},worker));
   if(run!==dictRun) return;                   // rodada mudou no meio
-  dictBusy=false; cb.disabled=false; cb.textContent=cbTxt; $('dictSt').textContent='';
-  if(Object.keys(flags).length){
-    try{ S=await Net.call('dict',{flags}); }catch(e){ /* servidor sem a ação: segue sem dicionário */ }
+  dictBusy=false; cb.disabled=false; cb.textContent='FECHAR PLACAR';
+  for(const j of bad){
+    if(dictFlagged(j.cat,j.pid)) continue;
+    try{ S=await Net.call('vote',{pid:DICT_PID,cat:j.cat,target:j.pid,ok:false},DICT_PID); }
+    catch(e){ console.warn('dicionario: voto falhou',e); }
   }
+  dictMsg = (failN&&!okN) ? '⚠ Não consegui consultar o dicionário (Wikipédia). Use o 🔎 do Google nas palavras suspeitas.' : '';
   paintDict();
 }
-$('closeVoteBtn').onclick=async()=>{ sfx('go'); S=await Net.call('close',{}); render(); };
 
 /* ---------- PLACAR ---------- */
 function renderScore(){
@@ -1754,7 +1842,7 @@ function renderScore(){
       const d=document.createElement('div'); d.className='kv';
       const cls=c.pts>=10?'p10':(c.pts===5?'p5':'p0');
       d.innerHTML=`<span style="color:var(--dim)">${cat}</span>
-        <span>${c.raw?esc(c.raw):'—'}${c.nf&&!c.ok?' 🔎':''} <b class="pts ${cls}" style="margin-left:6px">${c.pts}</b></span>`;
+        <span>${c.raw?esc(c.raw):'—'}${!c.ok&&((S.round.votes[cat]||{})[ME.id]||{})[DICT_PID]===false?' 🔎':''} <b class="pts ${cls}" style="margin-left:6px">${c.pts}</b></span>`;
       b.appendChild(d);
     });
   }
