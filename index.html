@@ -193,6 +193,9 @@ h2{font-family:var(--disp);font-size:clamp(19px,5vw,26px);letter-spacing:-.5px}
 
 .stopwrap{position:sticky;bottom:0;padding:12px 0 6px;
   background:linear-gradient(0deg,rgba(8,4,26,.96) 62%,transparent)}
+/* teclado aberto: abre espaço p/ rolar e solta o STOP, que cobria os últimos campos */
+#scrPlay.on{padding-bottom:var(--kb,0px)}
+body.digitando .stopwrap{position:static}
 .stopbtn{width:100%;padding:19px;border-radius:16px;font-family:var(--disp);font-size:24px;letter-spacing:5px;
   background:linear-gradient(160deg,#ff7fb0,var(--coral));color:#33020f;
   box-shadow:0 6px 0 #b81f5f,0 0 34px rgba(255,77,141,.5)}
@@ -1351,6 +1354,28 @@ $('goJoin').onclick=async()=>{
       '<br><br>Confira o código com quem criou e teste o servidor no botão <b>Servidor</b>.</div>'+
       '<button class="btn block" style="margin-top:16px" onclick="document.getElementById(\'sheet\').classList.remove(\'on\')">Fechar</button>'); }
 };
+/* ---------- teclado do celular ---------- */
+(function(){
+  const vv=window.visualViewport;
+  const campo=()=>{ const a=document.activeElement;
+    return a&&a.closest&&a.closest('#playFields')?a.closest('.field'):null; };
+  let t=null;
+  function ajustar(){
+    const f=campo();
+    document.body.classList.toggle('digitando',!!f);
+    const kb=f&&vv?Math.max(0,window.innerHeight-vv.height):0;
+    document.documentElement.style.setProperty('--kb',kb+'px');
+    clearTimeout(t);
+    if(f) t=setTimeout(()=>{            // espera o teclado terminar de subir
+      const topo=vv?vv.offsetTop:0, alt=vv?vv.height:window.innerHeight;
+      window.scrollBy({top:f.getBoundingClientRect().top-(topo+alt*.35),behavior:'smooth'});
+    },120);
+  }
+  document.addEventListener('focusin',ajustar);
+  document.addEventListener('focusout',()=>setTimeout(ajustar,60));
+  if(vv) vv.addEventListener('resize',ajustar);
+})();
+
 $('leaveBtn').onclick=()=>{
   stopLoop(); clearBots(); pttShow(false); musStop(); playQ=[]; HEARD.clear(); S=null; ROOM=null; LS=null; show('scrHome');
 };
@@ -1570,7 +1595,7 @@ function buildFields(){
     f.className='field'; f.id='f_'+i;
     f.innerHTML=`<span class="cat">${cat}</span>
       <input type="text" autocomplete="off" autocapitalize="words" spellcheck="false"
-        placeholder="com ${S.round.letter}…" data-cat="${esc(cat)}" data-i="${i}">
+        placeholder="com ${S.round.letter}…" enterkeyhint="${i<S.cfg.cats.length-1?'next':'done'}" data-cat="${esc(cat)}" data-i="${i}">
       <span class="ok" id="ok_${i}"></span>`;
     w.appendChild(f);
   });
@@ -1801,6 +1826,15 @@ async function runDictCheck(fresh){
   dictMsg = (failN&&!okN) ? '⚠ Não consegui consultar o dicionário (Wikipédia). Use o 🔎 do Google nas palavras suspeitas.' : '';
   paintDict();
 }
+
+$('closeVoteBtn').onclick=async()=>{
+  const b=$('closeVoteBtn');
+  if(b.disabled) return;
+  b.disabled=true; b.textContent='FECHANDO…'; sfx('go');
+  try{ S=await Net.call('close',{}); render(); }
+  catch(e){ toast('Não consegui fechar: '+e.message+'. Tente de novo.',3500); }
+  b.disabled=false; b.textContent='FECHAR PLACAR';
+};
 
 /* ---------- PLACAR ---------- */
 function renderScore(){
