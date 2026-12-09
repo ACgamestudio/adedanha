@@ -8,7 +8,7 @@
  * Estado fica em CacheService (expira em 6h). Sem planilha, sem setup.
  */
 
-var VERSION = '1.4';
+var VERSION = '1.5';
 var TTL = 21600;
 var ALPHA = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 var HARD = ['K','W','X','Y','Z','Q'];
@@ -255,8 +255,9 @@ function scoreRound(st) {
       if (ok) {
         var v = (st.round.votes[cat] || {})[p.id] || {};
         var yes = 0, no = 0;
-        for (var k in v) { if (k !== p.id) { v[k] ? yes++ : no++; } }
-        if (no > yes) ok = false;
+        var nf = v.dicionario === false; // não achada no dicionário
+        for (var k in v) { if (k !== p.id && k !== 'dicionario') { v[k] ? yes++ : no++; } }
+        if (nf ? yes <= no : no > yes) ok = false;
       }
       res[p.id].cells[cat] = { raw: raw, norm: n, ok: ok, pts: 0 };
       if (ok) { (valid[n] = valid[n] || []).push(p.id); }

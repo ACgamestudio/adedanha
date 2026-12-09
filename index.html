@@ -655,8 +655,13 @@ function scoreRound(st){
       if(ok){
         const v=(st.round.votes[cat]||{})[p.id]||{};
         let yes=0,no=0;
-        Object.keys(v).forEach(k=>{ if(k!==p.id){ v[k]?yes++:no++; } });
-        if(no>yes) ok=false;
+        /* 🔎 (não achada): só vale se a maioria das PESSOAS marcar ✓ — voto de bot não salva */
+        const nf=v[DICT_PID]===false;
+        Object.keys(v).forEach(k=>{
+          if(k===p.id||k===DICT_PID||(nf&&st.players.some(x=>x.id===k&&x.bot))) return;
+          v[k]?yes++:no++;
+        });
+        if(nf?yes<=no:no>yes) ok=false;
       }
       res[p.id].cells[cat]={raw,norm:n,ok,pts:0};
       if(ok) (valid[n]=valid[n]||[]).push(p.id);
@@ -1678,7 +1683,7 @@ function buildVote(){
   $('voteLetter').textContent=L;
   const by=S.round.stoppedBy;
   const who=by==='time'?'O tempo acabou':(S.players.find(p=>p.id===by)?.name||'Alguém')+' apertou STOP';
-  $('voteNote').innerHTML=`${who}. Marque ✕ no que não vale. Vale por <b>maioria</b> — palavra que não começa com <b>${L}</b> já cai sozinha, e palavra que não existe no dicionário (🔎) ganha um ✕ automático — marque ✓ se ela existir.`;
+  $('voteNote').innerHTML=`${who}. Marque ✕ no que não vale. Vale por <b>maioria</b> — palavra que não começa com <b>${L}</b> já cai sozinha, e palavra que não for encontrada na internet (🔎) <b>não vale</b>, a menos que a maioria marque ✓.`;
   const w=$('voteList'); w.innerHTML='';
   S.cfg.cats.forEach(cat=>{
     const box=document.createElement('div'); box.className='vcat';
@@ -1750,20 +1755,33 @@ const wikiHits=async(q,signal)=>{
   return (j.query&&j.query.searchinfo&&j.query.searchinfo.totalhits)||0;
 };
 /* true = existe · false = não achou · null = não deu pra consultar (não pune ninguém) */
-async function wordExists(raw,english){
+/* categorias de palavra comum; o resto (filme, cantor, marca, nome…) é nome próprio */
+const COMUNS=['Animal','Fruta','Cor','Objeto','Profissão','Comida','Parte do corpo','Palavra em inglês'];
+const WIKI_EN='https://en.wikipedia.org/w/api.php';
+const WIKIDATA='https://www.wikidata.org/w/api.php';
+async function wordExists(raw,cat){
   const n=norm(raw); if(!n) return null;
-  const key=(english?'en:':'')+n;
+  const proprio=!COMUNS.includes(cat), english=cat==='Palavra em inglês';
+  const key=(english?'en:':proprio?'np:':'')+n;
   if(DICT_CACHE.has(key)) return DICT_CACHE.get(key);
   const ctl=new AbortController(), to=setTimeout(()=>ctl.abort(),5000);
   try{
     const sing=w=>w.replace(/s$/,'');
-    const same=t=>{ const a=norm(t); return a===n||sing(a)===sing(n); };
-    const bases=english?[WIKI_PT,WIKT_PT,WIKT_EN]:[WIKI_PT,WIKT_PT];
-    const lists=await Promise.all(bases.map(b=>wikiTitles(b,raw,ctl.signal)));
-    let ok=lists.some(l=>l.some(same));
+    /* ignora o "(filme)", "(banda)" etc. do fim dos títulos */
+    const same=t=>{ const a=norm(String(t).replace(/\s*\([^)]*\)$/,'')); return a===n||sing(a)===sing(n); };
+    const bases=[WIKI_PT,WIKT_PT];
+    if(english) bases.push(WIKT_EN);
+    if(proprio) bases.push(WIKI_EN);
+    const buscas=bases.map(b=>wikiTitles(b,raw,ctl.signal));
+    /* Wikidata: filmes, séries, artistas e marcas, inclusive pelo nome em português */
+    if(proprio) buscas.push(wikiJson(WIKIDATA+'?action=wbsearchentities&format=json&origin=*&language=pt&uselang=pt&limit=10&search='
+      +encodeURIComponent(raw),ctl.signal).then(j=>(j.search||[]).flatMap(x=>[x.label,x.match&&x.match.text].filter(Boolean))));
+    const res=await Promise.allSettled(buscas);
+    let ok=res.some(r=>r.status==='fulfilled'&&r.value.some(same));
     if(!ok) ok=(await wikiHits(raw,ctl.signal))>0;
+    if(!ok&&res.some(r=>r.status==='rejected')) return null;   // consulta incompleta: não pune
     DICT_CACHE.set(key,ok); return ok;
-  }catch(e){ console.warn('dicionario: falha na consulta',e); return null; }
+  }catch(e){ console.warn('conferencia: falha na consulta',e); return null; }
   finally{ clearTimeout(to); }
 }
 const DICT_PID='dicionario';           // "jogador" fictício que dá o ✕ automático (funciona com o servidor antigo)
@@ -1783,13 +1801,13 @@ function paintDict(){
         const a=document.createElement('a'); a.className='nfg'; a.textContent='🔎';
         a.target='_blank'; a.rel='noopener';
         a.href='https://www.google.com/search?q='+encodeURIComponent(row.dataset.raw);
-        a.title='Não achei no dicionário — conferir no Google';
+        a.title='Não achei na internet — conferir no Google';
         row.querySelector('.wd').after(a);
       }
     } else if(has) has.remove();
   });
   $('dictSt').textContent = dictBusy ? '🔎 Conferindo se as palavras existem…'
-    : n ? `🔎 ${n} palavra${n>1?'s':''} não encontrada${n>1?'s':''} no dicionário (vale como um ✕). Toque no 🔎 para conferir no Google e marque ✓ se ela existir.`
+    : n ? `🔎 ${n} palavra${n>1?'s':''} não encontrada${n>1?'s':''} na internet. Toque no 🔎 para conferir no Google; só vale se a maioria marcar ✓.`
     : dictMsg;
 }
 async function runDictCheck(fresh){
@@ -1810,7 +1828,7 @@ async function runDictCheck(fresh){
   const deadline=Date.now()+12000, bad=[]; let okN=0, failN=0, i=0;
   const worker=async()=>{
     while(i<jobs.length&&Date.now()<deadline&&run===dictRun){
-      const j=jobs[i++], r=await wordExists(j.raw,j.cat==='Palavra em inglês');
+      const j=jobs[i++], r=await wordExists(j.raw,j.cat);
       DICT_TRY[j.k]=(DICT_TRY[j.k]||0)+1;
       if(r===null) failN++; else { DICT_DONE.add(j.k); okN++; if(r===false) bad.push(j); }
     }
@@ -1823,7 +1841,7 @@ async function runDictCheck(fresh){
     try{ S=await Net.call('vote',{pid:DICT_PID,cat:j.cat,target:j.pid,ok:false},DICT_PID); }
     catch(e){ console.warn('dicionario: voto falhou',e); }
   }
-  dictMsg = (failN&&!okN) ? '⚠ Não consegui consultar o dicionário (Wikipédia). Use o 🔎 do Google nas palavras suspeitas.' : '';
+  dictMsg = (failN&&!okN) ? '⚠ Não consegui consultar a internet (Wikipédia). Use o 🔎 do Google nas palavras suspeitas.' : '';
   paintDict();
 }
 
